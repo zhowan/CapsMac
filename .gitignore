@@ -1,0 +1,8 @@
+build/
+config.ini
+*.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+*.user
