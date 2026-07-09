@@ -26,7 +26,7 @@ Open "x64 Native Tools Command Prompt for VS" in this folder:
 pushd src
 rc /nologo /fo ..\CapsMac.res app.rc
 popd
-cl /std:c++17 /DUNICODE /D_UNICODE /EHsc /W4 /permissive- src\main.cpp CapsMac.res /Fe:CapsMac.exe user32.lib shell32.lib ole32.lib uuid.lib
+cl /std:c++17 /DUNICODE /D_UNICODE /EHsc /W4 /permissive- src\main.cpp CapsMac.res /Fe:CapsMac.exe user32.lib shell32.lib ole32.lib uuid.lib /link /MANIFEST:EMBED /MANIFESTINPUT:src\app.manifest
 CapsMac.exe
 ```
 
@@ -36,7 +36,7 @@ For the tray version without a console window:
 pushd src
 rc /nologo /fo ..\CapsMac.res app.rc
 popd
-cl /std:c++17 /DUNICODE /D_UNICODE /EHsc /W4 /permissive- src\main.cpp CapsMac.res /Fe:CapsMac.exe /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib ole32.lib uuid.lib
+cl /std:c++17 /DUNICODE /D_UNICODE /EHsc /W4 /permissive- src\main.cpp CapsMac.res /Fe:CapsMac.exe user32.lib shell32.lib ole32.lib uuid.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:src\app.manifest
 ```
 
 ## Tray Menu
@@ -91,6 +91,18 @@ Supported `short_press_action` values:
 - Some games, remote desktops, virtual machines, or security software may capture keyboard input before this process can handle it.
 - Start-with-Windows uses a `.lnk` shortcut in the current user's Startup folder. If the executable is moved, toggle the option off and on again.
 
+## Antivirus Notes
+
+CapsMac uses a global low-level keyboard hook and `SendInput` to transform Caps Lock behavior. Some antivirus products may flag unsigned builds with generic heuristic names because keyboard hooks and synthetic input are also used by suspicious software.
+
+To reduce false positives for distributed builds:
+
+- Build with the included icon, manifest, and version resource.
+- Do not pack or obfuscate the executable.
+- Prefer installing from a stable folder instead of a temporary or random path.
+- Code-sign public releases with a trusted certificate.
+- Submit the final signed release file to antivirus vendors as a false-positive sample if it is still detected.
+
 ## Extension Points
 
 The source separates:
@@ -99,6 +111,7 @@ The source separates:
 - `ShortPressAction`: `Shift`, `Ctrl + Space`, and `Win + Space`.
 - Tray command handlers: menu actions are kept separate from hook logic.
 - `assets/capsmac-icon.svg` and `assets/capsmac-icon.ico`: editable icon source and Windows icon resource.
+- `src/app.manifest` and `src/app.rc`: application identity, execution level, icon, and version resource.
 
 Possible next steps:
 

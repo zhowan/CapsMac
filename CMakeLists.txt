@@ -14,4 +14,8 @@ target_link_libraries(CapsMac PRIVATE user32 shell32 ole32 uuid)
 
 if (MSVC)
     target_compile_options(CapsMac PRIVATE /W4 /permissive-)
+    target_link_options(CapsMac PRIVATE
+        /MANIFEST:EMBED
+        "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest"
+    )
 endif()

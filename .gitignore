@@ -1,5 +1,7 @@
 build/
 config.ini
+.DS_Store
+extracted.manifest
 *.exe
 *.obj
 *.res
