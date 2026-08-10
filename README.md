@@ -46,6 +46,7 @@ Right-click the tray icon:
 - `Enabled`: enable or disable CapsMac.
 - `Short press action`: choose `Shift`, `Ctrl + Space`, or `Win + Space`.
 - `Long press threshold`: choose `200 ms`, `250 ms`, `300 ms`, or `500 ms`.
+- `Explorer Finder keys`: make Windows File Explorer use a small set of Finder-like shortcuts.
 - `Start with Windows`: create or remove the Startup folder shortcut.
 - `Exit`: quit and unhook the keyboard hook.
 
@@ -58,6 +59,7 @@ Double-click the tray icon to quickly enable or disable CapsMac.
 ```ini
 [capsmac]
 enabled=1
+explorer_finder_keys_enabled=1
 long_press_threshold_ms=250
 short_press_action=shift
 ```
@@ -69,6 +71,23 @@ Supported `short_press_action` values:
 - `win_space`
 
 `long_press_threshold_ms` is clamped to `50` through `2000`.
+
+## Explorer Finder Keys
+
+When `Explorer Finder keys` is enabled, the following shortcuts are active only while File Explorer is the foreground app. `Alt` acts as Finder's `Command` key in this mode.
+
+| Shortcut | File Explorer action |
+| --- | --- |
+| `Enter` | Rename selected item |
+| `Alt + Down` | Open selected item or enter selected folder |
+| `Alt + Up` | Go to parent folder |
+| `Alt + Left` | Back |
+| `Alt + Right` | Forward |
+| `Alt + I` | Properties |
+| `Alt + Delete` | Delete to Recycle Bin |
+| `Alt + Shift + N` | New folder |
+
+These mappings are skipped while a text field, address field, or rename editor has focus, so `Enter` can still confirm text input.
 
 ## Key Logic
 
@@ -110,6 +129,7 @@ The source separates:
 - `AppConfig`: config file values such as enabled state, long-press threshold, and short-press action.
 - `ShortPressAction`: `Shift`, `Ctrl + Space`, and `Win + Space`.
 - Tray command handlers: menu actions are kept separate from hook logic.
+- Explorer Finder keys: File Explorer-only shortcuts that map `Alt`-based commands to common Finder file-management actions.
 - `assets/capsmac-icon.svg` and `assets/capsmac-icon.ico`: editable icon source and Windows icon resource.
 - `src/app.manifest` and `src/app.rc`: application identity, execution level, icon, and version resource.
 

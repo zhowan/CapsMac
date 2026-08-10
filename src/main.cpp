@@ -14,7 +14,9 @@
 #include "resource.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <cwctype>
 #include <initializer_list>
 #include <iterator>
 #include <string>
@@ -38,7 +40,8 @@ constexpr UINT IDM_THRESHOLD_250 = 1202;
 constexpr UINT IDM_THRESHOLD_300 = 1203;
 constexpr UINT IDM_THRESHOLD_500 = 1204;
 constexpr UINT IDM_TOGGLE_AUTOSTART = 1301;
-constexpr UINT IDM_EXIT = 1401;
+constexpr UINT IDM_TOGGLE_EXPLORER_FINDER_KEYS = 1401;
+constexpr UINT IDM_EXIT = 1501;
 
 enum class ShortPressAction {
     Shift,
@@ -50,6 +53,7 @@ struct AppConfig {
     bool enabled = true;
     DWORD longPressThresholdMs = DEFAULT_LONG_PRESS_THRESHOLD_MS;
     ShortPressAction shortPressAction = ShortPressAction::Shift;
+    bool explorerFinderKeysEnabled = true;
 };
 
 AppConfig g_config;
@@ -61,6 +65,8 @@ UINT g_taskbarCreatedMessage = 0;
 
 bool g_capsIsDown = false;
 ULONGLONG g_capsDownTick = 0;
+bool g_explorerCommandDown = false;
+std::array<bool, 256> g_suppressedKeyUps{};
 bool g_comInitialized = false;
 
 std::wstring GetModulePath() {
@@ -142,6 +148,8 @@ void LoadConfig() {
     const std::wstring path = GetConfigPath();
 
     g_config.enabled = GetPrivateProfileIntW(L"capsmac", L"enabled", 1, path.c_str()) != 0;
+    g_config.explorerFinderKeysEnabled =
+        GetPrivateProfileIntW(L"capsmac", L"explorer_finder_keys_enabled", 1, path.c_str()) != 0;
     g_config.longPressThresholdMs = ClampThreshold(
         GetPrivateProfileIntW(
             L"capsmac",
@@ -164,6 +172,11 @@ void SaveConfig() {
     const std::wstring path = GetConfigPath();
 
     WritePrivateProfileStringW(L"capsmac", L"enabled", g_config.enabled ? L"1" : L"0", path.c_str());
+    WritePrivateProfileStringW(
+        L"capsmac",
+        L"explorer_finder_keys_enabled",
+        g_config.explorerFinderKeysEnabled ? L"1" : L"0",
+        path.c_str());
     WritePrivateProfileStringW(
         L"capsmac",
         L"long_press_threshold_ms",
@@ -205,6 +218,184 @@ bool TapChord(std::initializer_list<WORD> keys) {
     }
 
     return true;
+}
+
+std::wstring ToLower(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](wchar_t ch) {
+        return static_cast<wchar_t>(std::towlower(ch));
+    });
+    return value;
+}
+
+bool EndsWith(const std::wstring& value, const std::wstring& suffix) {
+    return value.size() >= suffix.size()
+        && value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::wstring GetForegroundProcessPath() {
+    HWND foreground = GetForegroundWindow();
+    if (!foreground) {
+        return L"";
+    }
+
+    DWORD processId = 0;
+    GetWindowThreadProcessId(foreground, &processId);
+    if (processId == 0) {
+        return L"";
+    }
+
+    HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, processId);
+    if (!process) {
+        return L"";
+    }
+
+    std::vector<wchar_t> buffer(MAX_PATH);
+    DWORD size = static_cast<DWORD>(buffer.size());
+    while (!QueryFullProcessImageNameW(process, 0, buffer.data(), &size)) {
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+            CloseHandle(process);
+            return L"";
+        }
+
+        buffer.resize(buffer.size() * 2);
+        size = static_cast<DWORD>(buffer.size());
+    }
+
+    CloseHandle(process);
+    return std::wstring(buffer.data(), size);
+}
+
+bool IsExplorerForeground() {
+    const std::wstring path = ToLower(GetForegroundProcessPath());
+    return path == L"explorer.exe" || EndsWith(path, L"\\explorer.exe") || EndsWith(path, L"/explorer.exe");
+}
+
+std::wstring GetFocusedWindowClassName() {
+    HWND foreground = GetForegroundWindow();
+    if (!foreground) {
+        return L"";
+    }
+
+    GUITHREADINFO info{};
+    info.cbSize = sizeof(info);
+    const DWORD threadId = GetWindowThreadProcessId(foreground, nullptr);
+    if (threadId == 0 || !GetGUIThreadInfo(threadId, &info) || !info.hwndFocus) {
+        return L"";
+    }
+
+    wchar_t className[128]{};
+    if (GetClassNameW(info.hwndFocus, className, static_cast<int>(std::size(className))) == 0) {
+        return L"";
+    }
+
+    return ToLower(className);
+}
+
+bool IsTextInputFocused() {
+    const std::wstring className = GetFocusedWindowClassName();
+    return className == L"edit"
+        || className == L"richedit"
+        || className == L"richedit20w"
+        || className == L"richedit50w"
+        || className == L"combobox"
+        || className == L"comboboxex32";
+}
+
+bool IsExplorerFinderShortcutContext() {
+    return g_config.enabled
+        && g_config.explorerFinderKeysEnabled
+        && IsExplorerForeground()
+        && !IsTextInputFocused();
+}
+
+bool IsAltKey(DWORD vkCode) {
+    return vkCode == VK_MENU || vkCode == VK_LMENU || vkCode == VK_RMENU;
+}
+
+bool IsModifierDown(int vk) {
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+bool IsShiftDown() {
+    return IsModifierDown(VK_SHIFT) || IsModifierDown(VK_LSHIFT) || IsModifierDown(VK_RSHIFT);
+}
+
+bool IsControlOrWinDown() {
+    return IsModifierDown(VK_CONTROL)
+        || IsModifierDown(VK_LCONTROL)
+        || IsModifierDown(VK_RCONTROL)
+        || IsModifierDown(VK_LWIN)
+        || IsModifierDown(VK_RWIN);
+}
+
+void SuppressKeyUp(DWORD vkCode) {
+    if (vkCode < g_suppressedKeyUps.size()) {
+        g_suppressedKeyUps[vkCode] = true;
+    }
+}
+
+bool ConsumeSuppressedKeyUp(DWORD vkCode) {
+    if (vkCode >= g_suppressedKeyUps.size() || !g_suppressedKeyUps[vkCode]) {
+        return false;
+    }
+
+    g_suppressedKeyUps[vkCode] = false;
+    return true;
+}
+
+void ResetExplorerFinderShortcutState() {
+    g_explorerCommandDown = false;
+    g_suppressedKeyUps.fill(false);
+}
+
+bool RunExplorerFinderShortcut(DWORD vkCode) {
+    if (IsControlOrWinDown()) {
+        return false;
+    }
+
+    if (!g_explorerCommandDown && vkCode == VK_RETURN && !IsShiftDown()) {
+        TapKey(VK_F2);
+        return true;
+    }
+
+    if (!g_explorerCommandDown) {
+        return false;
+    }
+
+    switch (vkCode) {
+    case VK_DOWN:
+        TapKey(VK_RETURN);
+        return true;
+    case VK_UP:
+        TapChord({ VK_MENU, VK_UP });
+        return true;
+    case VK_LEFT:
+        TapChord({ VK_MENU, VK_LEFT });
+        return true;
+    case VK_RIGHT:
+        TapChord({ VK_MENU, VK_RIGHT });
+        return true;
+    case 'I':
+        if (!IsShiftDown()) {
+            TapChord({ VK_MENU, VK_RETURN });
+            return true;
+        }
+        break;
+    case VK_DELETE:
+        if (!IsShiftDown()) {
+            TapKey(VK_DELETE);
+            return true;
+        }
+        break;
+    case 'N':
+        if (IsShiftDown()) {
+            TapChord({ VK_CONTROL, VK_SHIFT, 'N' });
+            return true;
+        }
+        break;
+    }
+
+    return false;
 }
 
 void RunShortPressAction() {
@@ -251,6 +442,29 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     // allows the long-press synthetic Caps Lock tap to reach Windows.
     if (IsInjectedKeyboardEvent(event)) {
         return CallNextHookEx(g_keyboardHook, nCode, wParam, lParam);
+    }
+
+    if (IsKeyUpMessage(wParam) && ConsumeSuppressedKeyUp(event->vkCode)) {
+        return 1;
+    }
+
+    if (IsAltKey(event->vkCode)) {
+        if (IsKeyDownMessage(wParam) && IsExplorerFinderShortcutContext()) {
+            g_explorerCommandDown = true;
+            return 1;
+        }
+
+        if (IsKeyUpMessage(wParam) && g_explorerCommandDown) {
+            g_explorerCommandDown = false;
+            return 1;
+        }
+    }
+
+    if (IsKeyDownMessage(wParam) && IsExplorerFinderShortcutContext()) {
+        if (RunExplorerFinderShortcut(event->vkCode)) {
+            SuppressKeyUp(event->vkCode);
+            return 1;
+        }
     }
 
     if (!g_config.enabled || event->vkCode != VK_CAPITAL) {
@@ -451,6 +665,7 @@ void ShowTrayMenu() {
     AppendCheckedMenuItem(thresholdMenu, IDM_THRESHOLD_500, L"500 ms", g_config.longPressThresholdMs == 500);
     AppendSubMenu(menu, thresholdMenu, L"Long press threshold");
 
+    AppendCheckedMenuItem(menu, IDM_TOGGLE_EXPLORER_FINDER_KEYS, L"Explorer Finder keys", g_config.explorerFinderKeysEnabled);
     AppendCheckedMenuItem(menu, IDM_TOGGLE_AUTOSTART, L"Start with Windows", IsAutostartEnabled());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, IDM_EXIT, L"Exit");
@@ -468,8 +683,15 @@ void SetEnabled(bool enabled) {
     g_config.enabled = enabled;
     g_capsIsDown = false;
     g_capsDownTick = 0;
+    ResetExplorerFinderShortcutState();
     SaveConfig();
     UpdateTrayIcon();
+}
+
+void SetExplorerFinderKeysEnabled(bool enabled) {
+    g_config.explorerFinderKeysEnabled = enabled;
+    ResetExplorerFinderShortcutState();
+    SaveConfig();
 }
 
 void SetShortPressAction(ShortPressAction action) {
@@ -517,6 +739,9 @@ void HandleCommand(UINT id) {
         break;
     case IDM_TOGGLE_AUTOSTART:
         ToggleAutostart();
+        break;
+    case IDM_TOGGLE_EXPLORER_FINDER_KEYS:
+        SetExplorerFinderKeysEnabled(!g_config.explorerFinderKeysEnabled);
         break;
     case IDM_EXIT:
         DestroyWindow(g_hwnd);
