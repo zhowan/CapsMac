@@ -1332,7 +1332,7 @@ void ScrollSettingsWindow(int delta) {
         return;
     }
 
-    const int maxOffset = std::max(0, SETTINGS_CONTENT_HEIGHT - SETTINGS_VIEWPORT_HEIGHT);
+    const int maxOffset = (std::max)(0, SETTINGS_CONTENT_HEIGHT - SETTINGS_VIEWPORT_HEIGHT);
     const int nextOffset = std::clamp(g_settingsScrollOffset + delta, 0, maxOffset);
     const int actualDelta = nextOffset - g_settingsScrollOffset;
     if (actualDelta == 0) {
