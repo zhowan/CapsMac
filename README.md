@@ -4,6 +4,7 @@ CapsMac is a lightweight Windows user-mode tray tool that makes Caps Lock behave
 
 - Short press Caps Lock: send `Shift` to toggle Chinese/English mode in common Chinese IMEs.
 - Long press Caps Lock: send a real `Caps Lock` key press to toggle uppercase lock.
+- Global macOS-like shortcuts: use `Alt` as `Cmd` for common editing, window, app-switching, and search actions.
 - Default long-press threshold: `250 ms`.
 
 It uses `SetWindowsHookExW` with `WH_KEYBOARD_LL`, blocks physical `VK_CAPITAL`, and uses `SendInput` for the configured action. It does not install a driver and does not write to the registry. Start-with-Windows is implemented by creating or deleting a shortcut in the user's Startup folder.
@@ -47,7 +48,7 @@ Right-click the tray icon:
 - `Short press action`: choose `Shift`, `Ctrl + Space`, or `Win + Space`.
 - `Long press threshold`: choose `200 ms`, `250 ms`, `300 ms`, or `500 ms`.
 - `Explorer Finder keys`: make Windows File Explorer use Finder-like shortcuts.
-- `Settings...`: open the detailed Explorer Finder shortcut settings window and toggle each mapping independently.
+- `Settings...`: open the detailed global and Explorer Finder shortcut settings window and toggle each mapping independently.
 - `Start with Windows`: create or remove the Startup folder shortcut.
 - `Exit`: quit and unhook the keyboard hook.
 
@@ -60,6 +61,20 @@ Double-click the tray icon to quickly enable or disable CapsMac.
 ```ini
 [capsmac]
 enabled=1
+global_shortcuts_enabled=1
+global_copy_enabled=1
+global_paste_enabled=1
+global_cut_enabled=1
+global_select_all_enabled=1
+global_undo_enabled=1
+global_redo_enabled=1
+global_close_enabled=1
+global_quit_enabled=1
+global_minimize_enabled=1
+global_switch_next_enabled=1
+global_switch_previous_enabled=1
+global_space_enabled=1
+global_space_action=start_menu_search
 explorer_finder_keys_enabled=1
 explorer_rename_enabled=1
 explorer_open_enabled=1
@@ -92,6 +107,32 @@ Supported `short_press_action` values:
 
 `long_press_threshold_ms` is clamped to `50` through `2000`.
 
+`global_space_action` supports:
+
+- `start_menu_search`: open Windows Search with `Win + S`.
+- `input_method`: use the configured `short_press_action` for input method switching.
+
+## Global Shortcuts
+
+When `Global shortcuts` is enabled, these mappings work in the foreground application, including text editors. `Alt` acts as the default `Cmd` key.
+
+| Shortcut | Windows action |
+| --- | --- |
+| `Alt + C` | Copy selected text or items |
+| `Alt + V` | Paste text or items |
+| `Alt + X` | Cut selected text or items |
+| `Alt + A` | Select all text or items |
+| `Alt + Z` | Undo the last edit or operation |
+| `Alt + Shift + Z` | Redo the last undone edit or operation |
+| `Alt + W` | Close the current window |
+| `Alt + Q` | Quit or close the current application window |
+| `Alt + M` | Minimize the current window |
+| `Alt + Tab` | Switch to the next application |
+| `Alt + Shift + Tab` | Switch to the previous application |
+| `Alt + Space` | Windows Search or input method switching, according to settings |
+
+`Cmd + W` and `Cmd + Q` both use Windows `Alt + F4`, which closes the current window or application window. Elevated applications may require CapsMac to run as administrator.
+
 ## Explorer Finder Keys
 
 When `Explorer Finder keys` is enabled, the following shortcuts are active only while File Explorer is the foreground app. `Alt` acts as Finder's `Command` key in this mode.
@@ -118,9 +159,9 @@ When `Explorer Finder keys` is enabled, the following shortcuts are active only 
 | `Alt + Tab` | Switch to the next application |
 | `Alt + Shift + Tab` | Switch to the previous application |
 
-The `Settings...` window lists every Explorer Finder shortcut with its function description and an independent enable/disable checkbox. The master `Explorer Finder keys` switch can disable the whole mode while preserving individual choices.
+The `Settings...` window lists every global and Explorer Finder shortcut with its function description and an independent enable/disable checkbox. Each group has a master switch that preserves individual choices when disabled.
 
-These mappings are skipped while a text field, address field, or rename editor has focus, so `Enter` can still confirm text input.
+Global editing mappings also work while typing. Explorer-specific mappings are skipped while a text field, address field, or rename editor has focus, so `Enter` can still confirm text input.
 
 ## Key Logic
 
@@ -139,6 +180,7 @@ These mappings are skipped while a text field, address field, or rename editor h
 
 - A normal user process may not affect elevated administrator windows because of Windows integrity-level isolation. Run CapsMac as administrator if it needs to work inside administrator apps.
 - The short-press `Shift` behavior depends on the active IME. Most Chinese IMEs support it, but some users may prefer `Ctrl + Space` or `Win + Space`.
+- Global `Cmd` mappings are implemented by a low-level keyboard hook and synthetic `Ctrl`/`Alt`/`Win` input. Some games, remote desktops, virtual machines, or security software may capture input before CapsMac can handle it.
 - The tool only works in the current interactive desktop session.
 - Some games, remote desktops, virtual machines, or security software may capture keyboard input before this process can handle it.
 - Start-with-Windows uses a `.lnk` shortcut in the current user's Startup folder. If the executable is moved, toggle the option off and on again.
@@ -162,6 +204,7 @@ The source separates:
 - `AppConfig`: config file values such as enabled state, long-press threshold, and short-press action.
 - `ShortPressAction`: `Shift`, `Ctrl + Space`, and `Win + Space`.
 - Tray command handlers: menu actions are kept separate from hook logic.
+- Global shortcuts: all-application `Alt`-based mappings for editing, windows, switching, and configurable `Cmd + Space` behavior.
 - Explorer Finder keys: File Explorer-only shortcuts that map `Alt`-based commands to common Finder file-management actions, with per-shortcut settings.
 - `assets/capsmac-icon.svg` and `assets/capsmac-icon.ico`: editable icon source and Windows icon resource.
 - `src/app.manifest` and `src/app.rc`: application identity, execution level, icon, and version resource.

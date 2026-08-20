@@ -52,9 +52,9 @@ jobs:
           CapsMac $env:TAG_NAME public release.
 
           Changes:
-          - Add Explorer Finder keys.
-          - Use Alt as Finder Command in File Explorer.
-          - Add a detailed settings window with independent shortcut toggles.
+          - Add global macOS-like Cmd shortcuts across Windows applications.
+          - Add configurable Cmd+Space search or input method switching.
+          - Keep Explorer Finder keys with independent shortcut toggles.
           - Package the runnable Windows executable from GitHub Actions.
 
           Download ``$archive`` from the assets below. It contains ``CapsMac.exe`` for Windows.

@@ -65,6 +65,24 @@ constexpr UINT IDC_FINDER_MINIMIZE = 2026;
 constexpr UINT IDC_FINDER_SWITCH_NEXT = 2027;
 constexpr UINT IDC_FINDER_SWITCH_PREVIOUS = 2028;
 constexpr UINT IDC_SETTINGS_CLOSE = 2099;
+constexpr UINT IDC_GLOBAL_MASTER = 3001;
+constexpr UINT IDC_GLOBAL_COPY = 3010;
+constexpr UINT IDC_GLOBAL_PASTE = 3011;
+constexpr UINT IDC_GLOBAL_CUT = 3012;
+constexpr UINT IDC_GLOBAL_SELECT_ALL = 3013;
+constexpr UINT IDC_GLOBAL_UNDO = 3014;
+constexpr UINT IDC_GLOBAL_REDO = 3015;
+constexpr UINT IDC_GLOBAL_CLOSE = 3016;
+constexpr UINT IDC_GLOBAL_QUIT = 3017;
+constexpr UINT IDC_GLOBAL_MINIMIZE = 3018;
+constexpr UINT IDC_GLOBAL_SWITCH_NEXT = 3019;
+constexpr UINT IDC_GLOBAL_SWITCH_PREVIOUS = 3020;
+constexpr UINT IDC_GLOBAL_SPACE = 3021;
+constexpr UINT IDC_GLOBAL_SPACE_ACTION = 3022;
+
+constexpr int SETTINGS_CONTENT_HEIGHT = 1250;
+constexpr int SETTINGS_VIEWPORT_HEIGHT = 700;
+constexpr int SETTINGS_CLOSE_Y = 714;
 
 enum class ShortPressAction {
     Shift,
@@ -72,10 +90,29 @@ enum class ShortPressAction {
     WinSpace,
 };
 
+enum class GlobalSpaceAction {
+    StartMenuSearch,
+    InputMethod,
+};
+
 struct AppConfig {
     bool enabled = true;
     DWORD longPressThresholdMs = DEFAULT_LONG_PRESS_THRESHOLD_MS;
     ShortPressAction shortPressAction = ShortPressAction::Shift;
+    bool globalShortcutsEnabled = true;
+    bool globalCopyEnabled = true;
+    bool globalPasteEnabled = true;
+    bool globalCutEnabled = true;
+    bool globalSelectAllEnabled = true;
+    bool globalUndoEnabled = true;
+    bool globalRedoEnabled = true;
+    bool globalCloseEnabled = true;
+    bool globalQuitEnabled = true;
+    bool globalMinimizeEnabled = true;
+    bool globalSwitchNextEnabled = true;
+    bool globalSwitchPreviousEnabled = true;
+    bool globalSpaceEnabled = true;
+    GlobalSpaceAction globalSpaceAction = GlobalSpaceAction::StartMenuSearch;
     bool explorerFinderKeysEnabled = true;
     bool explorerRenameEnabled = true;
     bool explorerOpenEnabled = true;
@@ -102,16 +139,20 @@ AppConfig g_config;
 HINSTANCE g_instance = nullptr;
 HWND g_hwnd = nullptr;
 HWND g_settingsHwnd = nullptr;
+HWND g_settingsContentHwnd = nullptr;
 HHOOK g_keyboardHook = nullptr;
 HANDLE g_singleInstanceMutex = nullptr;
 UINT g_taskbarCreatedMessage = 0;
 
 bool g_capsIsDown = false;
 ULONGLONG g_capsDownTick = 0;
+bool g_globalCommandDown = false;
+bool g_globalAltPassthrough = false;
 bool g_explorerCommandDown = false;
 bool g_explorerAltPassthrough = false;
 std::array<bool, 256> g_suppressedKeyUps{};
 bool g_comInitialized = false;
+int g_settingsScrollOffset = 0;
 
 std::wstring GetModulePath() {
     std::vector<wchar_t> buffer(MAX_PATH);
@@ -184,6 +225,28 @@ ShortPressAction StringToAction(const std::wstring& value) {
     return ShortPressAction::Shift;
 }
 
+std::wstring GlobalSpaceActionToString(GlobalSpaceAction action) {
+    switch (action) {
+    case GlobalSpaceAction::StartMenuSearch:
+        return L"start_menu_search";
+    case GlobalSpaceAction::InputMethod:
+        return L"input_method";
+    }
+
+    return L"start_menu_search";
+}
+
+GlobalSpaceAction StringToGlobalSpaceAction(const std::wstring& value) {
+    std::wstring normalized = value;
+    std::transform(normalized.begin(), normalized.end(), normalized.begin(), towlower);
+
+    if (normalized == L"input_method" || normalized == L"input method" || normalized == L"ime") {
+        return GlobalSpaceAction::InputMethod;
+    }
+
+    return GlobalSpaceAction::StartMenuSearch;
+}
+
 DWORD ClampThreshold(DWORD value) {
     return std::clamp(value, MIN_LONG_PRESS_THRESHOLD_MS, MAX_LONG_PRESS_THRESHOLD_MS);
 }
@@ -195,6 +258,30 @@ void LoadConfig() {
     };
 
     g_config.enabled = GetPrivateProfileIntW(L"capsmac", L"enabled", 1, path.c_str()) != 0;
+    g_config.globalShortcutsEnabled = readBool(L"global_shortcuts_enabled", true);
+    g_config.globalCopyEnabled = readBool(L"global_copy_enabled", true);
+    g_config.globalPasteEnabled = readBool(L"global_paste_enabled", true);
+    g_config.globalCutEnabled = readBool(L"global_cut_enabled", true);
+    g_config.globalSelectAllEnabled = readBool(L"global_select_all_enabled", true);
+    g_config.globalUndoEnabled = readBool(L"global_undo_enabled", true);
+    g_config.globalRedoEnabled = readBool(L"global_redo_enabled", true);
+    g_config.globalCloseEnabled = readBool(L"global_close_enabled", true);
+    g_config.globalQuitEnabled = readBool(L"global_quit_enabled", true);
+    g_config.globalMinimizeEnabled = readBool(L"global_minimize_enabled", true);
+    g_config.globalSwitchNextEnabled = readBool(L"global_switch_next_enabled", true);
+    g_config.globalSwitchPreviousEnabled = readBool(L"global_switch_previous_enabled", true);
+    g_config.globalSpaceEnabled = readBool(L"global_space_enabled", true);
+
+    wchar_t globalSpaceAction[64]{};
+    GetPrivateProfileStringW(
+        L"capsmac",
+        L"global_space_action",
+        L"start_menu_search",
+        globalSpaceAction,
+        static_cast<DWORD>(std::size(globalSpaceAction)),
+        path.c_str());
+    g_config.globalSpaceAction = StringToGlobalSpaceAction(globalSpaceAction);
+
     g_config.explorerFinderKeysEnabled = readBool(L"explorer_finder_keys_enabled", true);
     g_config.explorerRenameEnabled = readBool(L"explorer_rename_enabled", true);
     g_config.explorerOpenEnabled = readBool(L"explorer_open_enabled", true);
@@ -240,6 +327,24 @@ void SaveConfig() {
     };
 
     writeBool(L"enabled", g_config.enabled);
+    writeBool(L"global_shortcuts_enabled", g_config.globalShortcutsEnabled);
+    writeBool(L"global_copy_enabled", g_config.globalCopyEnabled);
+    writeBool(L"global_paste_enabled", g_config.globalPasteEnabled);
+    writeBool(L"global_cut_enabled", g_config.globalCutEnabled);
+    writeBool(L"global_select_all_enabled", g_config.globalSelectAllEnabled);
+    writeBool(L"global_undo_enabled", g_config.globalUndoEnabled);
+    writeBool(L"global_redo_enabled", g_config.globalRedoEnabled);
+    writeBool(L"global_close_enabled", g_config.globalCloseEnabled);
+    writeBool(L"global_quit_enabled", g_config.globalQuitEnabled);
+    writeBool(L"global_minimize_enabled", g_config.globalMinimizeEnabled);
+    writeBool(L"global_switch_next_enabled", g_config.globalSwitchNextEnabled);
+    writeBool(L"global_switch_previous_enabled", g_config.globalSwitchPreviousEnabled);
+    writeBool(L"global_space_enabled", g_config.globalSpaceEnabled);
+    WritePrivateProfileStringW(
+        L"capsmac",
+        L"global_space_action",
+        GlobalSpaceActionToString(g_config.globalSpaceAction).c_str(),
+        path.c_str());
     writeBool(L"explorer_finder_keys_enabled", g_config.explorerFinderKeysEnabled);
     writeBool(L"explorer_rename_enabled", g_config.explorerRenameEnabled);
     writeBool(L"explorer_open_enabled", g_config.explorerOpenEnabled);
@@ -432,6 +537,15 @@ void ResetExplorerFinderShortcutState() {
     g_suppressedKeyUps.fill(false);
 }
 
+void ResetGlobalShortcutState() {
+    g_globalCommandDown = false;
+    g_globalAltPassthrough = false;
+}
+
+bool IsGlobalShortcutContext() {
+    return g_config.enabled && g_config.globalShortcutsEnabled;
+}
+
 bool RunExplorerFinderShortcut(DWORD vkCode) {
     if (IsControlOrWinDown()) {
         return false;
@@ -575,6 +689,91 @@ void RunShortPressAction() {
     }
 }
 
+bool RunGlobalShortcut(DWORD vkCode) {
+    if (!g_globalCommandDown || IsControlOrWinDown()) {
+        return false;
+    }
+
+    switch (vkCode) {
+    case 'C':
+        if (g_config.globalCopyEnabled && !IsShiftDown()) {
+            TapChord({ VK_CONTROL, 'C' });
+            return true;
+        }
+        break;
+    case 'V':
+        if (g_config.globalPasteEnabled && !IsShiftDown()) {
+            TapChord({ VK_CONTROL, 'V' });
+            return true;
+        }
+        break;
+    case 'X':
+        if (g_config.globalCutEnabled && !IsShiftDown()) {
+            TapChord({ VK_CONTROL, 'X' });
+            return true;
+        }
+        break;
+    case 'A':
+        if (g_config.globalSelectAllEnabled && !IsShiftDown()) {
+            TapChord({ VK_CONTROL, 'A' });
+            return true;
+        }
+        break;
+    case 'Z':
+        if (IsShiftDown()) {
+            if (g_config.globalRedoEnabled) {
+                TapChord({ VK_CONTROL, 'Y' });
+                return true;
+            }
+        } else if (g_config.globalUndoEnabled) {
+            TapChord({ VK_CONTROL, 'Z' });
+            return true;
+        }
+        break;
+    case 'W':
+        if (g_config.globalCloseEnabled && !IsShiftDown()) {
+            TapChord({ VK_MENU, VK_F4 });
+            return true;
+        }
+        break;
+    case 'Q':
+        if (g_config.globalQuitEnabled && !IsShiftDown()) {
+            TapChord({ VK_MENU, VK_F4 });
+            return true;
+        }
+        break;
+    case 'M':
+        if (g_config.globalMinimizeEnabled && !IsShiftDown()) {
+            ShowWindow(GetForegroundWindow(), SW_MINIMIZE);
+            return true;
+        }
+        break;
+    case VK_TAB:
+        if (IsShiftDown()) {
+            if (g_config.globalSwitchPreviousEnabled) {
+                TapChord({ VK_MENU, VK_SHIFT, VK_TAB });
+                return true;
+            }
+        } else if (g_config.globalSwitchNextEnabled) {
+            TapChord({ VK_MENU, VK_TAB });
+            return true;
+        }
+        break;
+    case VK_SPACE:
+        if (g_config.globalSpaceEnabled && !IsShiftDown()) {
+            if (g_config.globalSpaceAction == GlobalSpaceAction::InputMethod) {
+                RunShortPressAction();
+            } else {
+                TapChord({ VK_LWIN, 'S' });
+            }
+            return true;
+        }
+        break;
+    }
+
+    return false;
+}
+
 void RunLongPressAction() {
     TapKey(VK_CAPITAL);
 }
@@ -612,8 +811,31 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     }
 
     if (IsAltKey(event->vkCode)) {
-        if (IsKeyDownMessage(wParam) && IsExplorerFinderShortcutContext()) {
-            g_explorerCommandDown = true;
+        if (IsKeyDownMessage(wParam)) {
+            const bool explorerContext = IsExplorerFinderShortcutContext();
+            if (IsGlobalShortcutContext()) {
+                g_globalCommandDown = true;
+                g_globalAltPassthrough = false;
+                if (explorerContext) {
+                    g_explorerCommandDown = true;
+                    g_explorerAltPassthrough = false;
+                }
+                return 1;
+            }
+
+            if (explorerContext) {
+                g_explorerCommandDown = true;
+                g_explorerAltPassthrough = false;
+                return 1;
+            }
+        }
+
+        if (IsKeyUpMessage(wParam) && g_globalCommandDown) {
+            if (g_globalAltPassthrough) {
+                SendKey(VK_MENU, false);
+            }
+            ResetGlobalShortcutState();
+            g_explorerCommandDown = false;
             g_explorerAltPassthrough = false;
             return 1;
         }
@@ -628,7 +850,28 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
         }
     }
 
-    if (IsKeyDownMessage(wParam) && IsExplorerFinderShortcutContext()) {
+    if (IsKeyDownMessage(wParam) && g_globalCommandDown) {
+        if (RunGlobalShortcut(event->vkCode)) {
+            g_explorerCommandDown = false;
+            g_explorerAltPassthrough = false;
+            SuppressKeyUp(event->vkCode);
+            return 1;
+        }
+
+        if (g_explorerCommandDown && IsExplorerFinderShortcutContext()
+            && RunExplorerFinderShortcut(event->vkCode)) {
+            SuppressKeyUp(event->vkCode);
+            return 1;
+        }
+
+        if (!g_globalAltPassthrough) {
+            SendKey(VK_MENU, true);
+            g_globalAltPassthrough = true;
+        }
+    }
+
+    if (IsKeyDownMessage(wParam) && !g_globalCommandDown
+        && IsExplorerFinderShortcutContext()) {
         if (RunExplorerFinderShortcut(event->vkCode)) {
             SuppressKeyUp(event->vkCode);
             return 1;
@@ -798,6 +1041,65 @@ void RemoveTrayIcon() {
     Shell_NotifyIconW(NIM_DELETE, &nid);
 }
 
+bool IsGlobalShortcutControlId(UINT id) {
+    switch (id) {
+    case IDC_GLOBAL_COPY:
+    case IDC_GLOBAL_PASTE:
+    case IDC_GLOBAL_CUT:
+    case IDC_GLOBAL_SELECT_ALL:
+    case IDC_GLOBAL_UNDO:
+    case IDC_GLOBAL_REDO:
+    case IDC_GLOBAL_CLOSE:
+    case IDC_GLOBAL_QUIT:
+    case IDC_GLOBAL_MINIMIZE:
+    case IDC_GLOBAL_SWITCH_NEXT:
+    case IDC_GLOBAL_SWITCH_PREVIOUS:
+    case IDC_GLOBAL_SPACE:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool GetGlobalShortcutEnabled(UINT id) {
+    switch (id) {
+    case IDC_GLOBAL_COPY: return g_config.globalCopyEnabled;
+    case IDC_GLOBAL_PASTE: return g_config.globalPasteEnabled;
+    case IDC_GLOBAL_CUT: return g_config.globalCutEnabled;
+    case IDC_GLOBAL_SELECT_ALL: return g_config.globalSelectAllEnabled;
+    case IDC_GLOBAL_UNDO: return g_config.globalUndoEnabled;
+    case IDC_GLOBAL_REDO: return g_config.globalRedoEnabled;
+    case IDC_GLOBAL_CLOSE: return g_config.globalCloseEnabled;
+    case IDC_GLOBAL_QUIT: return g_config.globalQuitEnabled;
+    case IDC_GLOBAL_MINIMIZE: return g_config.globalMinimizeEnabled;
+    case IDC_GLOBAL_SWITCH_NEXT: return g_config.globalSwitchNextEnabled;
+    case IDC_GLOBAL_SWITCH_PREVIOUS: return g_config.globalSwitchPreviousEnabled;
+    case IDC_GLOBAL_SPACE: return g_config.globalSpaceEnabled;
+    default: return false;
+    }
+}
+
+void SetGlobalShortcutEnabled(UINT id, bool enabled) {
+    switch (id) {
+    case IDC_GLOBAL_COPY: g_config.globalCopyEnabled = enabled; break;
+    case IDC_GLOBAL_PASTE: g_config.globalPasteEnabled = enabled; break;
+    case IDC_GLOBAL_CUT: g_config.globalCutEnabled = enabled; break;
+    case IDC_GLOBAL_SELECT_ALL: g_config.globalSelectAllEnabled = enabled; break;
+    case IDC_GLOBAL_UNDO: g_config.globalUndoEnabled = enabled; break;
+    case IDC_GLOBAL_REDO: g_config.globalRedoEnabled = enabled; break;
+    case IDC_GLOBAL_CLOSE: g_config.globalCloseEnabled = enabled; break;
+    case IDC_GLOBAL_QUIT: g_config.globalQuitEnabled = enabled; break;
+    case IDC_GLOBAL_MINIMIZE: g_config.globalMinimizeEnabled = enabled; break;
+    case IDC_GLOBAL_SWITCH_NEXT: g_config.globalSwitchNextEnabled = enabled; break;
+    case IDC_GLOBAL_SWITCH_PREVIOUS: g_config.globalSwitchPreviousEnabled = enabled; break;
+    case IDC_GLOBAL_SPACE: g_config.globalSpaceEnabled = enabled; break;
+    default: return;
+    }
+
+    ResetGlobalShortcutState();
+    SaveConfig();
+}
+
 bool IsExplorerShortcutControlId(UINT id) {
     switch (id) {
     case IDC_FINDER_RENAME:
@@ -937,9 +1239,16 @@ void SetEnabled(bool enabled) {
     g_config.enabled = enabled;
     g_capsIsDown = false;
     g_capsDownTick = 0;
+    ResetGlobalShortcutState();
     ResetExplorerFinderShortcutState();
     SaveConfig();
     UpdateTrayIcon();
+}
+
+void SetGlobalShortcutsEnabled(bool enabled) {
+    g_config.globalShortcutsEnabled = enabled;
+    ResetGlobalShortcutState();
+    SaveConfig();
 }
 
 void SetExplorerFinderKeysEnabled(bool enabled) {
@@ -975,7 +1284,7 @@ void CreateSettingsCheckBox(HWND parent, UINT id, const wchar_t* text, int y) {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
         22,
         y,
-        710,
+        700,
         22,
         parent,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
@@ -984,18 +1293,134 @@ void CreateSettingsCheckBox(HWND parent, UINT id, const wchar_t* text, int y) {
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
 }
 
-void UpdateSettingsControls() {
+void CreateSettingsComboBox(HWND parent, UINT id, int x, int y) {
+    HWND control = CreateWindowExW(
+        0,
+        L"COMBOBOX",
+        nullptr,
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+        x,
+        y,
+        205,
+        160,
+        parent,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+        g_instance,
+        nullptr);
+    SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Start menu search"));
+    SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Input method switch"));
+    SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+}
+
+void UpdateSettingsScrollBar() {
     if (!g_settingsHwnd) {
         return;
     }
 
+    SCROLLINFO info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    info.nMin = 0;
+    info.nMax = SETTINGS_CONTENT_HEIGHT - 1;
+    info.nPage = SETTINGS_VIEWPORT_HEIGHT;
+    info.nPos = g_settingsScrollOffset;
+    SetScrollInfo(g_settingsHwnd, SB_VERT, &info, TRUE);
+}
+
+void ScrollSettingsWindow(int delta) {
+    if (!g_settingsContentHwnd) {
+        return;
+    }
+
+    const int maxOffset = std::max(0, SETTINGS_CONTENT_HEIGHT - SETTINGS_VIEWPORT_HEIGHT);
+    const int nextOffset = std::clamp(g_settingsScrollOffset + delta, 0, maxOffset);
+    const int actualDelta = nextOffset - g_settingsScrollOffset;
+    if (actualDelta == 0) {
+        return;
+    }
+
+    struct ScrollContext {
+        HWND parent;
+        int delta;
+    } context{ g_settingsContentHwnd, actualDelta };
+
+    EnumChildWindows(
+        g_settingsContentHwnd,
+        [](HWND child, LPARAM parameter) -> BOOL {
+            auto* context = reinterpret_cast<ScrollContext*>(parameter);
+            RECT rect{};
+            if (!GetWindowRect(child, &rect)) {
+                return TRUE;
+            }
+
+            POINT points[2]{ { rect.left, rect.top }, { rect.right, rect.bottom } };
+            MapWindowPoints(nullptr, context->parent, points, 2);
+            SetWindowPos(
+                child,
+                nullptr,
+                points[0].x,
+                points[0].y - context->delta,
+                points[1].x - points[0].x,
+                points[1].y - points[0].y,
+                SWP_NOACTIVATE | SWP_NOZORDER);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&context));
+
+    g_settingsScrollOffset = nextOffset;
+    UpdateSettingsScrollBar();
+}
+
+void UpdateSettingsControls() {
+    if (!g_settingsHwnd || !g_settingsContentHwnd) {
+        return;
+    }
+
     const auto setCheck = [&](UINT id, bool checked) {
-        SendMessageW(GetDlgItem(g_settingsHwnd, static_cast<int>(id)), BM_SETCHECK, checked ? BST_CHECKED : BST_UNCHECKED, 0);
-        EnableWindow(GetDlgItem(g_settingsHwnd, static_cast<int>(id)), g_config.explorerFinderKeysEnabled);
+        HWND control = GetDlgItem(g_settingsContentHwnd, static_cast<int>(id));
+        SendMessageW(control, BM_SETCHECK, checked ? BST_CHECKED : BST_UNCHECKED, 0);
+    };
+    const auto setEnabled = [&](UINT id, bool enabled) {
+        EnableWindow(GetDlgItem(g_settingsContentHwnd, static_cast<int>(id)), enabled);
     };
 
     SendMessageW(
-        GetDlgItem(g_settingsHwnd, static_cast<int>(IDC_SETTINGS_MASTER)),
+        GetDlgItem(g_settingsContentHwnd, static_cast<int>(IDC_GLOBAL_MASTER)),
+        BM_SETCHECK,
+        g_config.globalShortcutsEnabled ? BST_CHECKED : BST_UNCHECKED,
+        0);
+
+    const std::array<UINT, 12> globalShortcutIds{
+        IDC_GLOBAL_COPY,
+        IDC_GLOBAL_PASTE,
+        IDC_GLOBAL_CUT,
+        IDC_GLOBAL_SELECT_ALL,
+        IDC_GLOBAL_UNDO,
+        IDC_GLOBAL_REDO,
+        IDC_GLOBAL_CLOSE,
+        IDC_GLOBAL_QUIT,
+        IDC_GLOBAL_MINIMIZE,
+        IDC_GLOBAL_SWITCH_NEXT,
+        IDC_GLOBAL_SWITCH_PREVIOUS,
+        IDC_GLOBAL_SPACE,
+    };
+
+    for (const UINT id : globalShortcutIds) {
+        setCheck(id, GetGlobalShortcutEnabled(id));
+        setEnabled(id, g_config.globalShortcutsEnabled);
+    }
+
+    HWND spaceAction = GetDlgItem(g_settingsContentHwnd, static_cast<int>(IDC_GLOBAL_SPACE_ACTION));
+    SendMessageW(
+        spaceAction,
+        CB_SETCURSEL,
+        g_config.globalSpaceAction == GlobalSpaceAction::InputMethod ? 1 : 0,
+        0);
+    setEnabled(IDC_GLOBAL_SPACE, g_config.globalShortcutsEnabled);
+    setEnabled(IDC_GLOBAL_SPACE_ACTION, g_config.globalShortcutsEnabled);
+
+    SendMessageW(
+        GetDlgItem(g_settingsContentHwnd, static_cast<int>(IDC_SETTINGS_MASTER)),
         BM_SETCHECK,
         g_config.explorerFinderKeysEnabled ? BST_CHECKED : BST_UNCHECKED,
         0);
@@ -1024,19 +1449,82 @@ void UpdateSettingsControls() {
 
     for (const UINT id : shortcutIds) {
         setCheck(id, GetExplorerShortcutEnabled(id));
+        setEnabled(id, g_config.explorerFinderKeysEnabled);
     }
 }
 
 void CreateSettingsControls(HWND hwnd) {
     const HFONT font = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
 
-    CreateSettingsStatic(hwnd, L"Explorer Finder shortcuts", 22, 14, 710, 24);
-    CreateSettingsStatic(
+    g_settingsContentHwnd = CreateWindowExW(
+        0,
+        L"STATIC",
+        nullptr,
+        WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+        0,
+        0,
+        740,
+        SETTINGS_VIEWPORT_HEIGHT,
         hwnd,
-        L"These shortcuts work only in File Explorer. Alt is the default Command key and text fields are excluded.",
+        nullptr,
+        g_instance,
+        nullptr);
+
+    HWND parent = g_settingsContentHwnd;
+
+    CreateSettingsStatic(parent, L"Global shortcuts", 22, 14, 700, 24);
+    CreateSettingsStatic(
+        parent,
+        L"These shortcuts work in every foreground app. Alt is the default Command key.",
         22,
         38,
-        710,
+        700,
+        22);
+
+    HWND globalMaster = CreateWindowExW(
+        0,
+        L"BUTTON",
+        L"Enable global shortcuts (Alt acts as Cmd)",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+        22,
+        64,
+        700,
+        24,
+        parent,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_GLOBAL_MASTER)),
+        g_instance,
+        nullptr);
+    SendMessageW(globalMaster, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+
+    CreateSettingsStatic(parent, L"Text editing", 22, 96, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_COPY, L"Alt + C / Cmd + C    Copy selected text or items", 120);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_PASTE, L"Alt + V / Cmd + V    Paste text or items", 144);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_CUT, L"Alt + X / Cmd + X    Cut selected text or items", 168);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SELECT_ALL, L"Alt + A / Cmd + A    Select all text or items", 192);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_UNDO, L"Alt + Z / Cmd + Z    Undo the last edit or operation", 216);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_REDO, L"Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone edit or operation", 240);
+
+    CreateSettingsStatic(parent, L"Window controls", 22, 272, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_CLOSE, L"Alt + W / Cmd + W    Close the current window", 296);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_QUIT, L"Alt + Q / Cmd + Q    Quit or close the current application window", 320);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_MINIMIZE, L"Alt + M / Cmd + M    Minimize the current window", 344);
+
+    CreateSettingsStatic(parent, L"Application switching", 22, 376, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SWITCH_NEXT, L"Alt + Tab / Cmd + Tab    Switch to the next application", 400);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SWITCH_PREVIOUS, L"Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 424);
+
+    CreateSettingsStatic(parent, L"Search and input", 22, 456, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SPACE, L"Alt + Space / Cmd + Space    Open search or switch input method", 480);
+    CreateSettingsStatic(parent, L"Cmd + Space action:", 420, 508, 110, 22);
+    CreateSettingsComboBox(parent, IDC_GLOBAL_SPACE_ACTION, 535, 504);
+
+    CreateSettingsStatic(parent, L"Explorer Finder shortcuts", 22, 556, 700, 24);
+    CreateSettingsStatic(
+        parent,
+        L"These shortcuts work only in File Explorer. Alt is the default Command key and text fields are excluded.",
+        22,
+        580,
+        700,
         22);
 
     HWND master = CreateWindowExW(
@@ -1045,43 +1533,43 @@ void CreateSettingsControls(HWND hwnd) {
         L"Enable Explorer Finder shortcuts (Alt acts as Cmd)",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
         22,
-        64,
-        710,
+        606,
+        700,
         24,
-        hwnd,
+        parent,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_MASTER)),
         g_instance,
         nullptr);
     SendMessageW(master, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
 
-    CreateSettingsStatic(hwnd, L"File navigation", 22, 96, 710, 22);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_RENAME, L"Enter    Rename the selected item", 120);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_OPEN, L"Alt + Down / Cmd + Down    Open the selected item or enter its folder", 144);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_PARENT, L"Alt + Up / Cmd + Up    Go to the parent folder", 168);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_BACK, L"Alt + Left / Cmd + Left    Go back", 192);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_FORWARD, L"Alt + Right / Cmd + Right    Go forward", 216);
+    CreateSettingsStatic(parent, L"File navigation", 22, 638, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_FINDER_RENAME, L"Enter    Rename the selected item", 662);
+    CreateSettingsCheckBox(parent, IDC_FINDER_OPEN, L"Alt + Down / Cmd + Down    Open the selected item or enter its folder", 686);
+    CreateSettingsCheckBox(parent, IDC_FINDER_PARENT, L"Alt + Up / Cmd + Up    Go to the parent folder", 710);
+    CreateSettingsCheckBox(parent, IDC_FINDER_BACK, L"Alt + Left / Cmd + Left    Go back", 734);
+    CreateSettingsCheckBox(parent, IDC_FINDER_FORWARD, L"Alt + Right / Cmd + Right    Go forward", 758);
 
-    CreateSettingsStatic(hwnd, L"File actions", 22, 248, 710, 22);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_PROPERTIES, L"Alt + I / Cmd + I    Show properties", 272);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_DELETE, L"Alt + Delete / Cmd + Delete    Move selected items to the Recycle Bin", 296);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_NEW_FOLDER, L"Alt + Shift + N / Cmd + Shift + N    Create a new folder", 320);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_COPY, L"Alt + C / Cmd + C    Copy selected files or folders", 344);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_PASTE, L"Alt + V / Cmd + V    Paste files or folders", 368);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_CUT, L"Alt + X / Cmd + X    Cut selected files or folders", 392);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_SELECT_ALL, L"Alt + A / Cmd + A    Select all items", 416);
+    CreateSettingsStatic(parent, L"File actions", 22, 790, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_FINDER_PROPERTIES, L"Alt + I / Cmd + I    Show properties", 814);
+    CreateSettingsCheckBox(parent, IDC_FINDER_DELETE, L"Alt + Delete / Cmd + Delete    Move selected items to the Recycle Bin", 838);
+    CreateSettingsCheckBox(parent, IDC_FINDER_NEW_FOLDER, L"Alt + Shift + N / Cmd + Shift + N    Create a new folder", 862);
+    CreateSettingsCheckBox(parent, IDC_FINDER_COPY, L"Alt + C / Cmd + C    Copy selected files or folders", 886);
+    CreateSettingsCheckBox(parent, IDC_FINDER_PASTE, L"Alt + V / Cmd + V    Paste files or folders", 910);
+    CreateSettingsCheckBox(parent, IDC_FINDER_CUT, L"Alt + X / Cmd + X    Cut selected files or folders", 934);
+    CreateSettingsCheckBox(parent, IDC_FINDER_SELECT_ALL, L"Alt + A / Cmd + A    Select all items", 958);
 
-    CreateSettingsStatic(hwnd, L"Edit history", 22, 448, 710, 22);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_UNDO, L"Alt + Z / Cmd + Z    Undo the last file operation", 472);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_REDO, L"Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone file operation", 496);
+    CreateSettingsStatic(parent, L"Edit history", 22, 990, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_FINDER_UNDO, L"Alt + Z / Cmd + Z    Undo the last file operation", 1014);
+    CreateSettingsCheckBox(parent, IDC_FINDER_REDO, L"Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone file operation", 1038);
 
-    CreateSettingsStatic(hwnd, L"Window controls", 22, 528, 710, 22);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_CLOSE, L"Alt + W / Cmd + W    Close the current Explorer window", 552);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_QUIT, L"Alt + Q / Cmd + Q    Quit the current Explorer window or application", 576);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_MINIMIZE, L"Alt + M / Cmd + M    Minimize the current Explorer window", 600);
+    CreateSettingsStatic(parent, L"Window controls", 22, 1070, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_FINDER_CLOSE, L"Alt + W / Cmd + W    Close the current Explorer window", 1094);
+    CreateSettingsCheckBox(parent, IDC_FINDER_QUIT, L"Alt + Q / Cmd + Q    Quit the current Explorer window or application", 1118);
+    CreateSettingsCheckBox(parent, IDC_FINDER_MINIMIZE, L"Alt + M / Cmd + M    Minimize the current Explorer window", 1142);
 
-    CreateSettingsStatic(hwnd, L"Application switching", 22, 632, 710, 22);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_SWITCH_NEXT, L"Alt + Tab / Cmd + Tab    Switch to the next application", 656);
-    CreateSettingsCheckBox(hwnd, IDC_FINDER_SWITCH_PREVIOUS, L"Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 680);
+    CreateSettingsStatic(parent, L"Application switching", 22, 1174, 700, 22);
+    CreateSettingsCheckBox(parent, IDC_FINDER_SWITCH_NEXT, L"Alt + Tab / Cmd + Tab    Switch to the next application", 1198);
+    CreateSettingsCheckBox(parent, IDC_FINDER_SWITCH_PREVIOUS, L"Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 1222);
 
     HWND closeButton = CreateWindowExW(
         0,
@@ -1089,7 +1577,7 @@ void CreateSettingsControls(HWND hwnd) {
         L"Close",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
         650,
-        714,
+        SETTINGS_CLOSE_Y,
         82,
         28,
         hwnd,
@@ -1125,7 +1613,7 @@ void OpenSettings() {
         WS_EX_APPWINDOW | WS_EX_DLGMODALFRAME,
         className,
         L"CapsMac Settings",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VSCROLL | WS_CLIPCHILDREN,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
         760,
@@ -1140,8 +1628,10 @@ void OpenSettings() {
         return;
     }
 
+    g_settingsScrollOffset = 0;
     CreateSettingsControls(g_settingsHwnd);
     UpdateSettingsControls();
+    UpdateSettingsScrollBar();
     SendMessageW(g_settingsHwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(LoadAppIcon()));
     SendMessageW(g_settingsHwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(LoadAppIcon()));
     ShowWindow(g_settingsHwnd, SW_SHOWNORMAL);
@@ -1214,10 +1704,23 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             const UINT id = LOWORD(wParam);
             if (id == IDC_SETTINGS_CLOSE) {
                 DestroyWindow(hwnd);
+            } else if (HIWORD(wParam) == BN_CLICKED && id == IDC_GLOBAL_MASTER) {
+                SetGlobalShortcutsEnabled(
+                    SendMessageW(
+                        GetDlgItem(g_settingsContentHwnd, static_cast<int>(IDC_GLOBAL_MASTER)),
+                        BM_GETCHECK,
+                        0,
+                        0) == BST_CHECKED);
+                UpdateSettingsControls();
+            } else if (HIWORD(wParam) == BN_CLICKED && IsGlobalShortcutControlId(id)) {
+                SetGlobalShortcutEnabled(
+                    id,
+                    SendMessageW(GetDlgItem(g_settingsContentHwnd, static_cast<int>(id)), BM_GETCHECK, 0, 0) == BST_CHECKED);
+                UpdateSettingsControls();
             } else if (HIWORD(wParam) == BN_CLICKED && id == IDC_SETTINGS_MASTER) {
                 SetExplorerFinderKeysEnabled(
                     SendMessageW(
-                        GetDlgItem(hwnd, static_cast<int>(IDC_SETTINGS_MASTER)),
+                        GetDlgItem(g_settingsContentHwnd, static_cast<int>(IDC_SETTINGS_MASTER)),
                         BM_GETCHECK,
                         0,
                         0) == BST_CHECKED);
@@ -1225,16 +1728,43 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             } else if (HIWORD(wParam) == BN_CLICKED && IsExplorerShortcutControlId(id)) {
                 SetExplorerShortcutEnabled(
                     id,
-                    SendMessageW(GetDlgItem(hwnd, static_cast<int>(id)), BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    SendMessageW(GetDlgItem(g_settingsContentHwnd, static_cast<int>(id)), BM_GETCHECK, 0, 0) == BST_CHECKED);
                 UpdateSettingsControls();
+            } else if (HIWORD(wParam) == CBN_SELCHANGE && id == IDC_GLOBAL_SPACE_ACTION) {
+                const LRESULT selection = SendMessageW(
+                    GetDlgItem(g_settingsContentHwnd, static_cast<int>(IDC_GLOBAL_SPACE_ACTION)),
+                    CB_GETCURSEL,
+                    0,
+                    0);
+                g_config.globalSpaceAction = selection == 1
+                    ? GlobalSpaceAction::InputMethod
+                    : GlobalSpaceAction::StartMenuSearch;
+                ResetGlobalShortcutState();
+                SaveConfig();
             }
             return 0;
         }
+        case WM_VSCROLL:
+            switch (LOWORD(wParam)) {
+            case SB_LINEUP: ScrollSettingsWindow(-40); break;
+            case SB_LINEDOWN: ScrollSettingsWindow(40); break;
+            case SB_PAGEUP: ScrollSettingsWindow(-SETTINGS_VIEWPORT_HEIGHT); break;
+            case SB_PAGEDOWN: ScrollSettingsWindow(SETTINGS_VIEWPORT_HEIGHT); break;
+            case SB_THUMBPOSITION:
+            case SB_THUMBTRACK:
+                ScrollSettingsWindow(static_cast<int>(HIWORD(wParam)) - g_settingsScrollOffset);
+                break;
+            default:
+                break;
+            }
+            return 0;
         case WM_CLOSE:
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
             g_settingsHwnd = nullptr;
+            g_settingsContentHwnd = nullptr;
+            g_settingsScrollOffset = 0;
             return 0;
         default:
             return DefWindowProcW(hwnd, message, wParam, lParam);
