@@ -54,6 +54,7 @@ jobs:
           Changes:
           - Add Explorer Finder keys.
           - Use Alt as Finder Command in File Explorer.
+          - Add a detailed settings window with independent shortcut toggles.
           - Package the runnable Windows executable from GitHub Actions.
 
           Download ``$archive`` from the assets below. It contains ``CapsMac.exe`` for Windows.

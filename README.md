@@ -46,7 +46,8 @@ Right-click the tray icon:
 - `Enabled`: enable or disable CapsMac.
 - `Short press action`: choose `Shift`, `Ctrl + Space`, or `Win + Space`.
 - `Long press threshold`: choose `200 ms`, `250 ms`, `300 ms`, or `500 ms`.
-- `Explorer Finder keys`: make Windows File Explorer use a small set of Finder-like shortcuts.
+- `Explorer Finder keys`: make Windows File Explorer use Finder-like shortcuts.
+- `Settings...`: open the detailed Explorer Finder shortcut settings window and toggle each mapping independently.
 - `Start with Windows`: create or remove the Startup folder shortcut.
 - `Exit`: quit and unhook the keyboard hook.
 
@@ -60,6 +61,25 @@ Double-click the tray icon to quickly enable or disable CapsMac.
 [capsmac]
 enabled=1
 explorer_finder_keys_enabled=1
+explorer_rename_enabled=1
+explorer_open_enabled=1
+explorer_parent_enabled=1
+explorer_back_enabled=1
+explorer_forward_enabled=1
+explorer_properties_enabled=1
+explorer_delete_enabled=1
+explorer_new_folder_enabled=1
+explorer_copy_enabled=1
+explorer_paste_enabled=1
+explorer_cut_enabled=1
+explorer_select_all_enabled=1
+explorer_undo_enabled=1
+explorer_redo_enabled=1
+explorer_close_enabled=1
+explorer_quit_enabled=1
+explorer_minimize_enabled=1
+explorer_switch_next_enabled=1
+explorer_switch_previous_enabled=1
 long_press_threshold_ms=250
 short_press_action=shift
 ```
@@ -86,6 +106,19 @@ When `Explorer Finder keys` is enabled, the following shortcuts are active only 
 | `Alt + I` | Properties |
 | `Alt + Delete` | Delete to Recycle Bin |
 | `Alt + Shift + N` | New folder |
+| `Alt + C` | Copy selected files or folders |
+| `Alt + V` | Paste files or folders |
+| `Alt + X` | Cut selected files or folders |
+| `Alt + A` | Select all items |
+| `Alt + Z` | Undo the last file operation |
+| `Alt + Shift + Z` | Redo the last undone file operation |
+| `Alt + W` | Close the current Explorer window |
+| `Alt + Q` | Quit the current Explorer window or application |
+| `Alt + M` | Minimize the current Explorer window |
+| `Alt + Tab` | Switch to the next application |
+| `Alt + Shift + Tab` | Switch to the previous application |
+
+The `Settings...` window lists every Explorer Finder shortcut with its function description and an independent enable/disable checkbox. The master `Explorer Finder keys` switch can disable the whole mode while preserving individual choices.
 
 These mappings are skipped while a text field, address field, or rename editor has focus, so `Enter` can still confirm text input.
 
@@ -129,7 +162,7 @@ The source separates:
 - `AppConfig`: config file values such as enabled state, long-press threshold, and short-press action.
 - `ShortPressAction`: `Shift`, `Ctrl + Space`, and `Win + Space`.
 - Tray command handlers: menu actions are kept separate from hook logic.
-- Explorer Finder keys: File Explorer-only shortcuts that map `Alt`-based commands to common Finder file-management actions.
+- Explorer Finder keys: File Explorer-only shortcuts that map `Alt`-based commands to common Finder file-management actions, with per-shortcut settings.
 - `assets/capsmac-icon.svg` and `assets/capsmac-icon.ico`: editable icon source and Windows icon resource.
 - `src/app.manifest` and `src/app.rc`: application identity, execution level, icon, and version resource.
 
