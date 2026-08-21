@@ -496,8 +496,8 @@ bool IsExplorerFinderShortcutContext() {
         && !IsTextInputFocused();
 }
 
-bool IsAltKey(DWORD vkCode) {
-    return vkCode == VK_MENU || vkCode == VK_LMENU || vkCode == VK_RMENU;
+bool IsLeftAltKey(DWORD vkCode) {
+    return vkCode == VK_LMENU;
 }
 
 bool IsModifierDown(int vk) {
@@ -810,7 +810,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
         return 1;
     }
 
-    if (IsAltKey(event->vkCode)) {
+    if (IsLeftAltKey(event->vkCode)) {
         if (IsKeyDownMessage(wParam)) {
             const bool explorerContext = IsExplorerFinderShortcutContext();
             if (IsGlobalShortcutContext()) {
@@ -1475,7 +1475,7 @@ void CreateSettingsControls(HWND hwnd) {
     CreateSettingsStatic(parent, L"Global shortcuts", 22, 14, 700, 24);
     CreateSettingsStatic(
         parent,
-        L"These shortcuts work in every foreground app. Alt is the default Command key.",
+        L"These shortcuts work in every foreground app. Left Alt is the default Command key; Right Alt keeps Windows behavior.",
         22,
         38,
         700,
@@ -1484,7 +1484,7 @@ void CreateSettingsControls(HWND hwnd) {
     HWND globalMaster = CreateWindowExW(
         0,
         L"BUTTON",
-        L"Enable global shortcuts (Alt acts as Cmd)",
+        L"Enable global shortcuts (Left Alt acts as Cmd)",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
         22,
         64,
@@ -1497,31 +1497,31 @@ void CreateSettingsControls(HWND hwnd) {
     SendMessageW(globalMaster, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
 
     CreateSettingsStatic(parent, L"Text editing", 22, 96, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_COPY, L"Alt + C / Cmd + C    Copy selected text or items", 120);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_PASTE, L"Alt + V / Cmd + V    Paste text or items", 144);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_CUT, L"Alt + X / Cmd + X    Cut selected text or items", 168);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_SELECT_ALL, L"Alt + A / Cmd + A    Select all text or items", 192);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_UNDO, L"Alt + Z / Cmd + Z    Undo the last edit or operation", 216);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_REDO, L"Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone edit or operation", 240);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_COPY, L"Left Alt + C / Cmd + C    Copy selected text or items", 120);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_PASTE, L"Left Alt + V / Cmd + V    Paste text or items", 144);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_CUT, L"Left Alt + X / Cmd + X    Cut selected text or items", 168);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SELECT_ALL, L"Left Alt + A / Cmd + A    Select all text or items", 192);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_UNDO, L"Left Alt + Z / Cmd + Z    Undo the last edit or operation", 216);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_REDO, L"Left Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone edit or operation", 240);
 
     CreateSettingsStatic(parent, L"Window controls", 22, 272, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_CLOSE, L"Alt + W / Cmd + W    Close the current window", 296);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_QUIT, L"Alt + Q / Cmd + Q    Quit or close the current application window", 320);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_MINIMIZE, L"Alt + M / Cmd + M    Minimize the current window", 344);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_CLOSE, L"Left Alt + W / Cmd + W    Close the current window", 296);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_QUIT, L"Left Alt + Q / Cmd + Q    Quit or close the current application window", 320);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_MINIMIZE, L"Left Alt + M / Cmd + M    Minimize the current window", 344);
 
     CreateSettingsStatic(parent, L"Application switching", 22, 376, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_SWITCH_NEXT, L"Alt + Tab / Cmd + Tab    Switch to the next application", 400);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_SWITCH_PREVIOUS, L"Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 424);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SWITCH_NEXT, L"Left Alt + Tab / Cmd + Tab    Switch to the next application", 400);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SWITCH_PREVIOUS, L"Left Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 424);
 
     CreateSettingsStatic(parent, L"Search and input", 22, 456, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_GLOBAL_SPACE, L"Alt + Space / Cmd + Space    Open search or switch input method", 480);
+    CreateSettingsCheckBox(parent, IDC_GLOBAL_SPACE, L"Left Alt + Space / Cmd + Space    Open search or switch input method", 480);
     CreateSettingsStatic(parent, L"Cmd + Space action:", 420, 508, 110, 22);
     CreateSettingsComboBox(parent, IDC_GLOBAL_SPACE_ACTION, 535, 504);
 
     CreateSettingsStatic(parent, L"Explorer Finder shortcuts", 22, 556, 700, 24);
     CreateSettingsStatic(
         parent,
-        L"These shortcuts work only in File Explorer. Alt is the default Command key and text fields are excluded.",
+        L"These shortcuts work only in File Explorer. Left Alt is the default Command key; Right Alt keeps Windows behavior. Text fields are excluded.",
         22,
         580,
         700,
@@ -1530,7 +1530,7 @@ void CreateSettingsControls(HWND hwnd) {
     HWND master = CreateWindowExW(
         0,
         L"BUTTON",
-        L"Enable Explorer Finder shortcuts (Alt acts as Cmd)",
+        L"Enable Explorer Finder shortcuts (Left Alt acts as Cmd)",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
         22,
         606,
@@ -1544,32 +1544,32 @@ void CreateSettingsControls(HWND hwnd) {
 
     CreateSettingsStatic(parent, L"File navigation", 22, 638, 700, 22);
     CreateSettingsCheckBox(parent, IDC_FINDER_RENAME, L"Enter    Rename the selected item", 662);
-    CreateSettingsCheckBox(parent, IDC_FINDER_OPEN, L"Alt + Down / Cmd + Down    Open the selected item or enter its folder", 686);
-    CreateSettingsCheckBox(parent, IDC_FINDER_PARENT, L"Alt + Up / Cmd + Up    Go to the parent folder", 710);
-    CreateSettingsCheckBox(parent, IDC_FINDER_BACK, L"Alt + Left / Cmd + Left    Go back", 734);
-    CreateSettingsCheckBox(parent, IDC_FINDER_FORWARD, L"Alt + Right / Cmd + Right    Go forward", 758);
+    CreateSettingsCheckBox(parent, IDC_FINDER_OPEN, L"Left Alt + Down / Cmd + Down    Open the selected item or enter its folder", 686);
+    CreateSettingsCheckBox(parent, IDC_FINDER_PARENT, L"Left Alt + Up / Cmd + Up    Go to the parent folder", 710);
+    CreateSettingsCheckBox(parent, IDC_FINDER_BACK, L"Left Alt + Left / Cmd + Left    Go back", 734);
+    CreateSettingsCheckBox(parent, IDC_FINDER_FORWARD, L"Left Alt + Right / Cmd + Right    Go forward", 758);
 
     CreateSettingsStatic(parent, L"File actions", 22, 790, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_FINDER_PROPERTIES, L"Alt + I / Cmd + I    Show properties", 814);
-    CreateSettingsCheckBox(parent, IDC_FINDER_DELETE, L"Alt + Delete / Cmd + Delete    Move selected items to the Recycle Bin", 838);
-    CreateSettingsCheckBox(parent, IDC_FINDER_NEW_FOLDER, L"Alt + Shift + N / Cmd + Shift + N    Create a new folder", 862);
-    CreateSettingsCheckBox(parent, IDC_FINDER_COPY, L"Alt + C / Cmd + C    Copy selected files or folders", 886);
-    CreateSettingsCheckBox(parent, IDC_FINDER_PASTE, L"Alt + V / Cmd + V    Paste files or folders", 910);
-    CreateSettingsCheckBox(parent, IDC_FINDER_CUT, L"Alt + X / Cmd + X    Cut selected files or folders", 934);
-    CreateSettingsCheckBox(parent, IDC_FINDER_SELECT_ALL, L"Alt + A / Cmd + A    Select all items", 958);
+    CreateSettingsCheckBox(parent, IDC_FINDER_PROPERTIES, L"Left Alt + I / Cmd + I    Show properties", 814);
+    CreateSettingsCheckBox(parent, IDC_FINDER_DELETE, L"Left Alt + Delete / Cmd + Delete    Move selected items to the Recycle Bin", 838);
+    CreateSettingsCheckBox(parent, IDC_FINDER_NEW_FOLDER, L"Left Alt + Shift + N / Cmd + Shift + N    Create a new folder", 862);
+    CreateSettingsCheckBox(parent, IDC_FINDER_COPY, L"Left Alt + C / Cmd + C    Copy selected files or folders", 886);
+    CreateSettingsCheckBox(parent, IDC_FINDER_PASTE, L"Left Alt + V / Cmd + V    Paste files or folders", 910);
+    CreateSettingsCheckBox(parent, IDC_FINDER_CUT, L"Left Alt + X / Cmd + X    Cut selected files or folders", 934);
+    CreateSettingsCheckBox(parent, IDC_FINDER_SELECT_ALL, L"Left Alt + A / Cmd + A    Select all items", 958);
 
     CreateSettingsStatic(parent, L"Edit history", 22, 990, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_FINDER_UNDO, L"Alt + Z / Cmd + Z    Undo the last file operation", 1014);
-    CreateSettingsCheckBox(parent, IDC_FINDER_REDO, L"Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone file operation", 1038);
+    CreateSettingsCheckBox(parent, IDC_FINDER_UNDO, L"Left Alt + Z / Cmd + Z    Undo the last file operation", 1014);
+    CreateSettingsCheckBox(parent, IDC_FINDER_REDO, L"Left Alt + Shift + Z / Cmd + Shift + Z    Redo the last undone file operation", 1038);
 
     CreateSettingsStatic(parent, L"Window controls", 22, 1070, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_FINDER_CLOSE, L"Alt + W / Cmd + W    Close the current Explorer window", 1094);
-    CreateSettingsCheckBox(parent, IDC_FINDER_QUIT, L"Alt + Q / Cmd + Q    Quit the current Explorer window or application", 1118);
-    CreateSettingsCheckBox(parent, IDC_FINDER_MINIMIZE, L"Alt + M / Cmd + M    Minimize the current Explorer window", 1142);
+    CreateSettingsCheckBox(parent, IDC_FINDER_CLOSE, L"Left Alt + W / Cmd + W    Close the current Explorer window", 1094);
+    CreateSettingsCheckBox(parent, IDC_FINDER_QUIT, L"Left Alt + Q / Cmd + Q    Quit the current Explorer window or application", 1118);
+    CreateSettingsCheckBox(parent, IDC_FINDER_MINIMIZE, L"Left Alt + M / Cmd + M    Minimize the current Explorer window", 1142);
 
     CreateSettingsStatic(parent, L"Application switching", 22, 1174, 700, 22);
-    CreateSettingsCheckBox(parent, IDC_FINDER_SWITCH_NEXT, L"Alt + Tab / Cmd + Tab    Switch to the next application", 1198);
-    CreateSettingsCheckBox(parent, IDC_FINDER_SWITCH_PREVIOUS, L"Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 1222);
+    CreateSettingsCheckBox(parent, IDC_FINDER_SWITCH_NEXT, L"Left Alt + Tab / Cmd + Tab    Switch to the next application", 1198);
+    CreateSettingsCheckBox(parent, IDC_FINDER_SWITCH_PREVIOUS, L"Left Alt + Shift + Tab / Cmd + Shift + Tab    Switch to the previous application", 1222);
 
     HWND closeButton = CreateWindowExW(
         0,

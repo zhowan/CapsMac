@@ -53,6 +53,7 @@ jobs:
 
           Changes:
           - Add global macOS-like Cmd shortcuts across Windows applications.
+          - Restrict shortcut interception to Left Alt; Right Alt keeps Windows behavior.
           - Add configurable Cmd+Space search or input method switching.
           - Keep Explorer Finder keys with independent shortcut toggles.
           - Package the runnable Windows executable from GitHub Actions.
