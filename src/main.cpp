@@ -1325,8 +1325,8 @@ void LayoutSettingsCloseButton(HWND hwnd) {
     constexpr int buttonWidth = 112;
     constexpr int buttonHeight = 28;
     constexpr int margin = 10;
-    const int x = (std::max)(margin, client.right - buttonWidth - margin);
-    const int y = (std::max)(0, client.bottom - buttonHeight - margin);
+    const int x = (std::max)(margin, static_cast<int>(client.right) - buttonWidth - margin);
+    const int y = (std::max)(0, static_cast<int>(client.bottom) - buttonHeight - margin);
     SetWindowPos(
         closeButton,
         nullptr,
