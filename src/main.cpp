@@ -82,7 +82,6 @@ constexpr UINT IDC_GLOBAL_SPACE_ACTION = 3022;
 
 constexpr int SETTINGS_CONTENT_HEIGHT = 1250;
 constexpr int SETTINGS_VIEWPORT_HEIGHT = 700;
-constexpr int SETTINGS_CLOSE_Y = 714;
 
 enum class ShortPressAction {
     Shift,
@@ -1312,6 +1311,32 @@ void CreateSettingsComboBox(HWND parent, UINT id, int x, int y) {
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
 }
 
+void LayoutSettingsCloseButton(HWND hwnd) {
+    HWND closeButton = GetDlgItem(hwnd, static_cast<int>(IDC_SETTINGS_CLOSE));
+    if (!closeButton) {
+        return;
+    }
+
+    RECT client{};
+    if (!GetClientRect(hwnd, &client)) {
+        return;
+    }
+
+    constexpr int buttonWidth = 112;
+    constexpr int buttonHeight = 28;
+    constexpr int margin = 10;
+    const int x = (std::max)(margin, client.right - buttonWidth - margin);
+    const int y = (std::max)(0, client.bottom - buttonHeight - margin);
+    SetWindowPos(
+        closeButton,
+        nullptr,
+        x,
+        y,
+        buttonWidth,
+        buttonHeight,
+        SWP_NOACTIVATE | SWP_NOZORDER);
+}
+
 void UpdateSettingsScrollBar() {
     if (!g_settingsHwnd) {
         return;
@@ -1574,17 +1599,18 @@ void CreateSettingsControls(HWND hwnd) {
     HWND closeButton = CreateWindowExW(
         0,
         L"BUTTON",
-        L"Close",
+        L"Save and Close",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-        650,
-        SETTINGS_CLOSE_Y,
-        82,
+        0,
+        0,
+        112,
         28,
         hwnd,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SETTINGS_CLOSE)),
         g_instance,
         nullptr);
     SendMessageW(closeButton, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+    LayoutSettingsCloseButton(hwnd);
 }
 
 void OpenSettings() {
@@ -1703,6 +1729,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         case WM_COMMAND: {
             const UINT id = LOWORD(wParam);
             if (id == IDC_SETTINGS_CLOSE) {
+                SaveConfig();
                 DestroyWindow(hwnd);
             } else if (HIWORD(wParam) == BN_CLICKED && id == IDC_GLOBAL_MASTER) {
                 SetGlobalShortcutsEnabled(
@@ -1744,6 +1771,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             }
             return 0;
         }
+        case WM_SIZE:
+            LayoutSettingsCloseButton(hwnd);
+            return 0;
         case WM_VSCROLL:
             switch (LOWORD(wParam)) {
             case SB_LINEUP: ScrollSettingsWindow(-40); break;
